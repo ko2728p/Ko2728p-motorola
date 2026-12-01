@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ko2728p</title>
+<style>
+  :root {
+    --bg: #07080d;
+    --panel: rgba(12,14,20,.78);
+    --line: rgba(124,92,255,.28);
+    --text: #e8eaf0;
+    --muted: #9aa3b2;
+    --accent: #7c5cff;
+    --accent2: #22d3ee;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text); line-height: 1.55; overflow-x: hidden;
+    background: #06070b;
+    /* офлайн-запас без сети: лёгкая разрядка и капительные цифры */
+    letter-spacing: .01em;
+  }
+  /* заголовки — "космический" гротеск с большой разрядкой */
+  h1, h2, h3, .logo span {
+    font-family: "Orbitron", "Space Grotesk", "Inter", system-ui, sans-serif;
+    letter-spacing: .04em;
+    font-feature-settings: "tnum" on, "lnum" on;
+  }
+  h1 { font-weight: 900; }
+  h2 { font-weight: 700; }
+  h3 { font-weight: 700; }
+  .logo span { font-weight: 700; }
+  /* цифры — моноширинные и слегка приподнятые (как на приборной панели) */
+  .num { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+  /* офлайн-стек: если шрифт не загрузился — не ломаемся */
+  @font-face { font-family: "Orbitron"; src: local("Orbitron"), local("Arial"); }
+  @font-face { font-family: "Space Grotesk"; src: local("Space Grotesk"), local("Arial"); }
+
+  /* --- космический фон: слой градиентов (небо) --- */
+  .sky {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden;
+    background:
+      radial-gradient(1200px 700px at 80% -10%, rgba(124,92,255,.28), transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, rgba(34,211,238,.22), transparent 60%),
+      radial-gradient(1600px 900px at 50% 40%, #1a1d33, #05060a 78%);
+  }
+  /* медленное вращающееся гало за шапкой */
+  .sky::before {
+    content: ""; position: absolute; inset: -30% -20%;
+    background: conic-gradient(from 220deg at 50% 0%, rgba(124,92,255,.16), rgba(34,211,238,.10), rgba(124,92,255,.16));
+    animation: spin 70s linear infinite;
+    opacity: .55;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* звёзды рисует canvas (ниже) — слой поверх градиентов, под контентом */
+  #stars { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+  #hole {
+    position: fixed; inset: 0; z-index: 3; pointer-events: none;
+    /* ФОЛБЭК: видимая дыра даже при мёртвом JS — тёмный центр + светлая кромка */
+    background:
+      radial-gradient(circle at 48% 36%, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 9%,
+                    transparent 9%, transparent 13%,
+                    rgba(150,180,255,.18) 13.5%, transparent 17%),
+      radial-gradient(circle at 48% 36%, rgba(4,3,12,.95) 0%, rgba(12,10,26,.55) 34%, transparent 62%);
+  }
+  /* мягкое гало дыры за контентом (статичное, не дёргается) */
+  #hole::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 62% 46%, rgba(90,70,220,.13) 0%, transparent 50%); }
+  #hole { --hole-breath: 1; }
+  /* плавное затухание контента к дыре, чтобы текст не спорил с ядром */
+  main { position: relative; }
+
+  /* затемнение под дырой, чтобы контент не спорил с ядром */
+  #hole::after { content: ""; position: fixed; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(8,6,24,.55) 0%, transparent 58%); pointer-events: none; }
+
+  /* лёгкий туман у нижнего края */
+  .sky::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 38%;
+    background: linear-gradient(180deg, transparent, rgba(20,24,40,.34));
+  }
+
+  /* --- шапка: тот же "горизонт событий", но приподнята над фоном --- */
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 0 46px -12px rgba(124,92,255,.5), 0 1px 0 rgba(255,255,255,.04);
+  }
+  .nav-wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  nav { display: flex; align-items: center; gap: 6px; height: 66px; position: relative; }
+
+  .logo {
+    font-weight: 800; letter-spacing: .12em; font-size: 16.5px;
+    color: #fff; text-decoration: none;
+    display: flex; align-items: center; gap: 8px; margin-right: auto;
+    padding: 6px 12px; border-radius: 999px;
+    background: radial-gradient(circle at 30% 30%, #3a2b9e, #1a1344 70%);
+    border: 1px solid rgba(124,92,255,.5);
+    box-shadow: 0 0 22px -6px rgba(124,92,255,.7);
+    font-family: "Orbitron", "Space Grotesk", system-ui, sans-serif;
+  }
+  .logo::after {
+    content: ""; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent2);
+    box-shadow: 0 0 10px var(--accent2), 0 0 22px rgba(34,211,238,.6);
+  }
+
+  .menu { display: flex; gap: 4px; list-style: none; }
+  .menu a {
+    position: relative; display: block; padding: 8px 18px; border-radius: 999px;
+    text-decoration: none; color: var(--muted); font-size: 13.5px; font-weight: 700;
+    letter-spacing: .14em; text-transform: uppercase;
+    transition: color .2s, background .2s, box-shadow .2s;
+  }
+  .menu a::before {
+    content: ""; position: absolute; inset: 0; border-radius: 999px; padding: 2px;
+    background: conic-gradient(from 180deg, #7c5cff, #22d3ee, #7c5cff);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 66%);
+    mask: radial-gradient(circle, transparent 62%, #000 66%);
+    opacity: 0; transition: opacity .25s;
+  }
+  .menu a:hover { color: #fff; }
+  .menu a:hover::before { opacity: .9; }
+  .menu a:hover + a, .menu a:hover + li a { transform: translateX(-2px); }
+
+  /* --- уникальный шрифт для пункта Донат в меню --- */
+  .menu-donate {
+    font-family: "Orbitron", "Space Grotesk", system-ui, sans-serif !important;
+    font-weight: 700; font-size: 13.5px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted);
+    position: relative;
+  }
+  .menu-donate::before {
+    content: ""; position: absolute; inset: 0; border-radius: 999px; padding: 2px;
+    background: conic-gradient(from 180deg, #7c5cff, #22d3ee, #7c5cff);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 66%);
+    mask: radial-gradient(circle, transparent 62%, #000 66%);
+    opacity: 0; transition: opacity .25s;
+  }
+  .menu-donate:hover { color: #fff; }
+  .menu-donate:hover::before { opacity: .9; }
+  .menu-donate:hover + a, .menu-donate:hover + li a { transform: translateX(-2px); }
+
+  /* --- контент: приподнят над звёздами --- */
+  main { position: relative; z-index: 5; max-width: 1080px; margin: 0 auto; padding: 56px 20px; }
+  section { margin-bottom: 60px; scroll-margin-top: 78px; }
+  h1 { font-size: 32px; margin-bottom: 14px;
+    background: linear-gradient(90deg, #fff, #a9b3ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  h2 { font-size: 22px; margin-bottom: 14px; color: #dfe5f2; }
+  p { color: var(--muted); max-width: 620px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .card {
+    border: 1px solid var(--line); border-radius: 14px; padding: 22px;
+    background: linear-gradient(180deg, rgba(20,24,34,.92), rgba(16,19,28,.94));
+    backdrop-filter: blur(4px);
+    transition: transform .2s, border-color .2s, box-shadow .2s;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(124,92,255,.55);
+    box-shadow: 0 0 30px -14px rgba(124,92,255,.6);
+  }
+  .card h3 { margin-bottom: 8px; font-size: 17px; color: #fff; }
+
+  footer { position: relative; z-index: 5; border-top: 1px solid var(--line); padding: 26px 20px; text-align: center; color: var(--muted); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+
+  @media (max-width: 640px) {
+    nav { flex-wrap: wrap; height: auto; padding: 10px 0; gap: 10px; }
+    .menu { width: 100%; flex-wrap: wrap; }
+    .menu a { padding: 7px 12px; font-size: 13.5px; }
+    h1 { font-size: 25px; }
+  }
+
+  /* --- падающая звезда: шлейф --- */
+  .meteor, .meteor2 {
+    position: fixed; top: -260px; left: -160px; z-index: 4; pointer-events: none;
+    width: var(--len, 340px); height: var(--thick, 2.4px);
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent,
+      var(--glow-soft, rgba(170,215,255,.20)) 12%,
+      var(--glow-mid, rgba(255,255,255,.94)) 30%,
+      var(--glow-hot, #fff) 60%,
+      rgba(255,255,255,.35) 84%, transparent);
+    opacity: 0;
+    filter: blur(var(--blur, .5px));
+    will-change: transform, opacity, width;
+    transform-origin: right center;
+  }
+  .meteor::after, .meteor2::after {
+    content: ""; position: absolute; right: 2px; top: -4.5px;
+    width: var(--head, 8px); height: var(--head, 8px); border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, var(--head-hot, #fff), var(--head-cold, #d6e9ff) 55%, transparent);
+    box-shadow: 0 0 var(--sh1, 16px) var(--head-hot, #fff),
+                0 0 var(--sh2, 30px) var(--glow-soft, rgba(170,215,255,.95)),
+                0 0 var(--sh3, 50px) rgba(120,190,255,.65);
+  }
+  /* второй луч чуть ниже и позади */
+  .meteor2 {
+    z-index: 3; filter: blur(.7px);
+    margin-left: var(--off, 22px); margin-top: var(--off-y, 14px);
+  }
+  /* изгиб: угол меняется к концу полёта (медленный разворот) */
+  @keyframes meteor-fly {
+    0%   { opacity: 0; transform: translate(0, 0) rotate(var(--ang)) scaleX(1); }
+    8%   { opacity: 1; }
+    55%  { opacity: 1; transform: translate(calc(var(--dx) * .55), calc(var(--dy) * .55)) rotate(var(--ang)) scaleX(1); }
+    100% { opacity: 0; transform: translate(calc(var(--dx)), calc(var(--dy))) rotate(var(--ang2)) scaleX(var(--shrink)); }
+  }
+  .meteor.flying, .meteor2.flying {
+    animation: meteor-fly var(--dur) ease-out both;
+  }
+  /* искры: мелкие точки за головой, двигаются вместе со звездой */
+  .spark { position: fixed; z-index: 4; pointer-events: none; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 6px #fff, 0 0 12px rgba(180,220,255,.7);
+    opacity: 0; }
+
+
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 9px #fff, 0 0 16px rgba(180,210,255,.8);
+  }
+
+
+
+
+
+  /* --- кнопка доната --- */
+  .btn-donate {
+    display: inline-block; margin-top: 24px; padding: 10px 24px;
+    border: none; border-radius: 999px;
+    background: linear-gradient(135deg, #ff6b6b, #4ecdc4);
+    color: #fff; font-family: inherit; font-weight: 700; font-size: 14px;
+    letter-spacing: .1em; text-transform: uppercase;
+    cursor: pointer; transition: transform .2s, box-shadow .2s;
+    position: relative; overflow: hidden;
+  }
+  .btn-donate::before {
+    content: ""; position: absolute; inset: -2px; border-radius: 999px;
+    background: conic-gradient(from 180deg, #ff6b6b, #4ecdc4, #ff6b6b);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 66%);
+    mask: radial-gradient(circle, transparent 62%, #000 66%);
+    opacity: 0; transition: opacity .25s;
+    z-index: -1;
+  }
+  .btn-donate:hover { transform: translateY(-2px); box-shadow: 0 0 26px rgba(255,107,107,.6); }
+  .btn-donate:hover::before { opacity: .9; }
+
+  /* --- модальное окно доната --- */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(10,12,18,.88); z-index: 100;
+    display: none; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+  .modal {
+    background: #14171f; border: 1px solid rgba(255,107,107,.3);
+    border-radius: 16px; max-width: 520px; width: 90%; padding: 32px;
+    position: relative;
+  }
+  .modal h3 { font-family: "Orbitron", sans-serif; font-size: 20px; margin-bottom: 14px; color: #fff; }
+  .modal p { color: var(--muted); margin-bottom: 20px; }
+  .donate-options { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
+  .donate-btn {
+    padding: 10px 16px; border: none; border-radius: 999px; font-size: 14px;
+    cursor: pointer; transition: transform .2s, box-shadow .2s;
+  }
+  .donate-btn:hover { transform: translateY(-1px); box-shadow: 0 0 16px rgba(255,107,107,.4); }
+  .donate-100 { background: linear-gradient(135deg, #ff6b6b, #ff8e53); color: #fff; }
+  .donate-300 { background: linear-gradient(135deg, #4ecdc4, #45b7a0); color: #fff; }
+  .donate-custom { background: rgba(255,107,107,.15); color: #fff; border: 1px solid rgba(255,107,107,.4); }
+  .modal-close {
+    position: absolute; top: 12px; right: 16px; width: 32px; height: 32px;
+    border: none; background: transparent; color: var(--muted); font-size: 18px;
+    cursor: pointer;
+  }
+  .modal-close:hover { color: #fff; }
+  .modal-actions { display: flex; gap: 12px; justify-content: flex-end; }
+  .modal-btn { padding: 8px 20px; border: none; border-radius: 999px; font-size: 13px; cursor: pointer; }
+  .modal-btn-primary { background: linear-gradient(135deg, #ff6b6b, #4ecdc4); color: #fff; }
+  .modal-btn-secondary { background: rgba(255,107,107,.15); color: #fff; border: 1px solid rgba(255,107,107,.4); }
+
+
+  /* --- фиксированное окно доната --- */
+  .donate-modal-overlay {
+    position: fixed; inset: 0; background: rgba(10,12,18,.88); z-index: 90;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+  .donate-modal {
+    background: #14171f; border: 1px solid rgba(255,107,107,.3);
+    border-radius: 16px; max-width: 520px; width: 90%; padding: 32px;
+    position: relative; text-align: center;
+    font-family: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: .01em;
+  }
+  .donate-modal h2 {
+    font-family: "Orbitron", "Space Grotesk", "Inter", system-ui, sans-serif;
+    font-size: 24px; margin-bottom: 14px; color: #fff; font-weight: 900;
+    letter-spacing: .04em;
+  }
+  .donate-modal p {
+    color: var(--muted); margin-bottom: 20px; font-size: 14.5px; line-height: 1.55;
+  }
+  .donate-options { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
+  .donate-btn {
+    padding: 12px 16px; border: none; border-radius: 999px; font-size: 14px;
+    font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+    cursor: pointer; transition: transform .2s, box-shadow .2s;
+    font-family: "Orbitron", "Space Grotesk", system-ui, sans-serif; /* <-- шрифт кнопок суммы */
+  }
+  .donate-btn:hover { transform: translateY(-1px); box-shadow: 0 0 16px rgba(255,107,107,.4); }
+  .donate-100 { background: linear-gradient(135deg, #ff6b6b, #ff8e53); color: #fff; }
+  .donate-300 { background: linear-gradient(135deg, #4ecdc4, #45b7a0); color: #fff; }
+  .donate-custom { background: rgba(255,107,107,.15); color: #fff; border: 1px solid rgba(255,107,107,.4); }
+  .donate-modal-close {
+    position: absolute; top: 12px; right: 16px; width: 32px; height: 32px;
+    border: none; background: transparent; color: var(--muted); font-size: 18px;
+    cursor: pointer;
+    font-family: "Orbitron", "Space Grotesk", system-ui, sans-serif;
+  }
+  .donate-modal-close:hover { color: #fff; }
+  .donate-modal-actions { display: flex; gap: 12px; justify-content: center; margin-top: 20px; }
+  .donate-modal-btn {
+    padding: 8px 24px; border: none; border-radius: 999px; font-size: 13px;
+    font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+    cursor: pointer;
+    font-family: "Orbitron", "Space Grotesk", system-ui, sans-serif; /* <-- шрифт кнопок действий */
+  }
+  .donate-modal-btn-primary { background: linear-gradient(135deg, #ff6b6b, #4ecdc4); color: #fff; }
+  .donate-modal-btn-secondary { background: rgba(255,107,107,.15); color: #fff; border: 1px solid rgba(255,107,107,.4); }
+
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="sky"></div>
+<canvas id="stars"></canvas>
+<canvas id="hole"></canvas>
+<div class="meteor" id="meteor"></div>
+<div class="meteor meteor2" id="meteor2"></div>
+<div id="sparks"></div>
+
+<header>
+  <div class="nav-wrap">
+    <nav>
+      <a class="logo" href="#top"><span>ko2728p</span></a>
+      <ul class="menu">
+        <li><a href="#top">Главная</a></li>
+        <li><a href="#about">О нас</a></li>
+        <li><a href="#services">Услуги</a></li>
+        <li><a id="menu-donate" class="menu-donate" href="https://www.donationalerts.com/r/ko2728p" target="_blank" rel="noopener noreferrer">Донат</a></li>
+        <li><a href="#contacts">Контакты</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="top">
+    <h1>Космос · <span class="num">чёрная дыра</span></h1>
+    <p>Фон — глубокое небо с двумя туманностями, медленно вращающимся гало и россыпью звёзд на canvas. Меню и карточки лежат поверх, размытие и свечение сохранены.</p>
+  </section>
+
+  <section id="about">
+    <h2>О нас</h2>
+    <p> Hello I'm ko2728p.</p>
+  </section>
+
+  <section id="services">
+    <h2>Услуги</h2>
+    <div class="cards">
+      <div class="card"><h3>Вёрстка</h3><p>Тёмная тема, адаптив, без лишнего JS.</p></div>
+      <div class="card"><h3>Меню</h3><p>Кольцо-«диск» при наведении, гравитация соседей.</p></div>
+      <div class="card"><h3>Фон</h3><p>Туманности, гало, мерцающие звёзды.</p></div>
+    </div>
+  </section>
+
+  <section id="contacts">
+    <h2>Контакты</h2>
+    <p>Напишите на <strong>ggagarin373@gmail.com</strong> — отвечу в течение дня.</p>
+  </section>
+</main>
+
+
+  
+  <footer>
+  <p>© <span class="num">2026</span> · ko2728p · один файл, HTML + CSS + canvas</p>
+</footer>
+
+<script>
+  // Звёзды: фиксированный canvas под размер экрана, точки со случайным
+  // размером, яркостью и медленным мерцанием; каждая слегка дрейфует вниз.
+  (function () {
+    var c = document.getElementById('stars');
+    var ctx = c.getContext('2d');
+    var W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var count = 0;
+    var stars = [];
+
+    function resize() {
+      W = window.innerWidth; H = window.innerHeight;
+      c.width = W * DPR; c.height = H * DPR;
+      c.style.width = W + 'px'; c.style.height = H + 'px';
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      // Плотность: ~1 звезда на 1100px², но не больше 260
+      count = Math.min(260, Math.max(40, Math.floor((W * H) / 1100)));
+      stars = [];
+      for (var i = 0; i < count; i++) stars.push(newStar());
+    }
+
+    function newStar() {
+      return {
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 1.5 + .25,
+        a: Math.random() * .7 + .15,      // базовая яркость
+        tw: Math.random() * Math.PI * 2,  // фаза мерцания
+        sp: (Math.random() * .2 + .05)    // скорость дрейфа (px/сек)
+      };
+    }
+
+    var last = performance.now();
+    function frame(now) {
+      var dt = (now - last) / 1000; last = now;
+      ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < stars.length; i++) {
+        var s = stars[i];
+        s.y += s.sp * dt * 60;           // дрейф вниз
+        if (s.y > H + 2) { s.y = -2; s.x = Math.random() * W; }
+        var tw = s.a * (.55 + .45 * Math.sin(now / 900 + s.tw)); // мерцание
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(238,242,255,' + tw.toFixed(3) + ')';
+        ctx.fill();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    window.addEventListener('resize', function () {
+      // при ресайзе пересоздаём точки, чтобы не растягивались
+      resize();
+    });
+    resize();
+    requestAnimationFrame(frame);
+  })();
+
+  // Падающая звезда: раз в 5 секунд запускает короткий "полёт" из-за
+  // верхнего края к нижнему правому; случайная точка старта и угол.
+  (function () {
+    var el = document.getElementById('meteor');
+    var H = window.innerHeight, W = window.innerWidth;
+    var timer = null;
+
+    var shiverId = null, sparkIds = [], reduced = false;
+    try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    var el = document.getElementById('meteor');
+    var el2 = document.getElementById('meteor2');
+    var sparksBox = document.getElementById('sparks');
+
+    var PRESETS = {
+      thin:   { thick: '1.8px', len: '240px', blur: '.4px', head: '6px', sh1: '12px', sh2: '22px', sh3: '38px', hot: '#fff', cold: '#d6e9ff' },
+      normal: { thick: '2.4px', len: '340px', blur: '.5px', head: '8px', sh1: '16px', sh2: '30px', sh3: '50px', hot: '#fff', cold: '#d6e9ff' },
+      bright: { thick: '3.2px', len: '460px', blur: '.7px', head: '10px', sh1: '22px', sh2: '42px', sh3: '68px', hot: '#fff', cold: '#e8f2ff' }
+    };
+    var COLORS = [
+      ['#fff', '#d6e9ff', 'rgba(170,215,255,.20)', 'rgba(255,255,255,.94)'],   // белая (60%)
+      ['#eef7ff', '#b9d9ff', 'rgba(150,210,255,.22)', 'rgba(210,240,255,.94)'], // голубая (20%)
+      ['#fff6e0', '#ffe3b0', 'rgba(255,215,160,.18)', 'rgba(255,246,220,.92)']  // тёплая (10%)
+    ];
+
+    function pick(arr) {
+      var r = Math.random();
+      if (r < .60) return arr[0];       // 60%
+      if (r < .80) return arr[1];       // 20%
+      return arr[2];                    // 10%
+    }
+
+    function applyPreset(e, preset, color, ang, ang2, dx, dy, dur, shrink, off, offY) {
+      e.classList.remove('flying');
+      e.style.setProperty('--dx', dx + 'px');
+      e.style.setProperty('--dy', dy + 'px');
+      e.style.setProperty('--dur', dur + 'ms');
+      e.style.setProperty('--ang', ang + 'deg');
+      e.style.setProperty('--ang2', ang2 + 'deg');      // изгиб: конечный угол
+      e.style.setProperty('--shrink', shrink);
+      e.style.setProperty('--thick', preset.thick);
+      e.style.setProperty('--len', preset.len);
+      e.style.setProperty('--blur', preset.blur);
+      e.style.setProperty('--head', preset.head);
+      e.style.setProperty('--sh1', preset.sh1 + 'px');
+      e.style.setProperty('--sh2', preset.sh2 + 'px');
+      e.style.setProperty('--sh3', preset.sh3 + 'px');
+      e.style.setProperty('--head-hot', color[0]);
+      e.style.setProperty('--head-cold', color[1]);
+      e.style.setProperty('--glow-soft', color[2]);
+      e.style.setProperty('--glow-mid', color[3]);
+      e.style.setProperty('--glow-hot', color[0]);
+      if (off !== undefined) { e.style.setProperty('--off', off + 'px'); e.style.setProperty('--off-y', offY + 'px'); }
+      void e.offsetWidth;
+      e.classList.add('flying');
+    }
+
+    function shiver(e, dur) {
+      if (reduced) return;
+      var t0 = performance.now();
+      function step(now) {
+        if (now - t0 > dur) return;
+        var ph = (now - t0) / 260;
+        e.style.setProperty('--shiver', (Math.sin(ph * Math.PI * 2) * 3) + 'px');
+        shiverId = requestAnimationFrame(step);
+      }
+      shiverId = requestAnimationFrame(step);
+    }
+
+    function sparks(x0, y0, dur) {
+      // 3-4 искры за головой; двигаются по тем же dx/dy, отставая (RAF, только если не reduced)
+      if (reduced) return;
+      sparksBox.innerHTML = '';
+      var n = 3 + Math.floor(Math.random() * 2);
+      for (var i = 0; i < n; i++) {
+        var s = document.createElement('div');
+        s.className = 'spark';
+        s.style.width = (2 + Math.random() * 2) + 'px';
+        s.style.height = s.style.width;
+        s.style.left = x0 + 'px';
+        s.style.top = y0 + 'px';
+        sparksBox.appendChild(s);
+      }
+      var t0 = performance.now();
+      var dx = parseFloat(el.style.getPropertyValue('--dx')) || 0;
+      var dy = parseFloat(el.style.getPropertyValue('--dy')) || 0;
+      function step(now) {
+        var k = Math.min(1, (now - t0) / dur);
+        // искра i отстаёт от головы: доля пути k * (1 - отставание)
+        for (var i = 0; i < sparksBox.children.length; i++) {
+          var lag = .55 + i * .10;
+          var kk = Math.max(0, Math.min(1, k * (1.0 + lag)));
+          var c = sparksBox.children[i];
+          c.style.left = (x0 + dx * kk * (.6 + Math.random() * .15)) + 'px';
+          c.style.top  = (y0 + dy * kk * (.6 + Math.random() * .15)) + 'px';
+          c.style.opacity = String(.7 * (1 - k) - i * .12);
+        }
+        if (k < 1) { requestAnimationFrame(step); }
+        else { sparksBox.innerHTML = ''; }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function fly() {
+      var startX = Math.random() * W * .86 + W * .04;
+      var startY = -50 - Math.random() * 60;
+      var dur = 700 + Math.random() * 900;
+      var ang = 12 + Math.random() * 46;
+      var mirror = Math.random() < .15;
+      var dx = (mirror ? -1 : 1) * W * (.10 + Math.random() * .30);
+      var dy = H + 220 + Math.random() * 80;
+      var shrink = .16 + Math.random() * .20;
+      var preset = pick([PRESETS.thin, PRESETS.normal, PRESETS.bright]);
+      var color = pick(COLORS);
+      // изгиб: конечный угол отличается от начального на 8-14° (знак случайный)
+      var bend = (Math.random() < .5 ? -1 : 1) * (8 + Math.random() * 6);
+      var ang2 = ang + bend;
+
+      el.style.left = startX + 'px';
+      el.style.top = startY + 'px';
+      applyPreset(el, preset, color, ang, ang2, dx, dy, dur, shrink);
+
+      // двойная звезда: ~30% запусков, второй луч через 280-460мс
+      var isDouble = Math.random() < .30;
+      if (isDouble) {
+        var offX = 16 + Math.random() * 26;      // правее/левее основного
+        var offY = 10 + Math.random() * 18;      // ниже
+        var dur2 = dur * (.85 + Math.random() * .25);
+        var color2 = pick(COLORS);
+        // второй метеор чуть слабее
+        var p2 = preset === PRESETS.bright ? PRESETS.normal : PRESETS.thin;
+        el2.style.left = (startX + offX * (mirror ? -1 : 1)) + 'px';
+        el2.style.top = (startY + offY) + 'px';
+        applyPreset(el2, p2, color2, ang + (Math.random() * 6 - 3), ang2, dx, dy, dur2, shrink, offX, offY);
+        setTimeout(function () { el2.classList.remove('flying'); }, dur2 + 120);
+      }
+
+      shiver(el, dur);
+      sparks(startX, startY, dur);
+
+      var next = 4500 + Math.random() * 3000;
+      if (isDouble) next = 26000 + Math.random() * 8000;   // после двойной — пауза ~26-34с
+      timer = setTimeout(fly, next);
+    }
+
+    // первый запуск — почти сразу, чтобы на телефоне не казалось "ничего нет"
+    setTimeout(fly, 900);
+    // второй метеор не должен висеть с прошлого цикла
+    el2.classList.remove('flying');
+
+    window.addEventListener('resize', function () {
+      H = window.innerHeight; W = window.innerWidth;
+      if (shiverId) { cancelAnimationFrame(shiverId); shiverId = null; }
+      el.classList.remove('flying'); el2.classList.remove('flying'); sparksBox.innerHTML = '';
+    });
+  })();
+</script>
+<script>
+  // Чёрная дыра: создана БЕЗОПАСНО — видна даже если canvas/JS частично сломан.
+  // 1) CSS-фолбэк уже рисует тёмное ядро + кромку без единого кадра JS.
+  // 2) Первый кадр рисуем СИНХРОННО сразу после создания canvas — до любого RAF.
+  // 3) Дальше цикл через setTimeout (не умирает, если RAF придушен энергосбережением).
+  (function () {
+    var c = document.getElementById('hole');
+    if (!c) { console && console.warn && console.warn('[hole] #hole canvas не найден — виден CSS-фолбэк'); return; }
+    var ctx = null;
+    try { ctx = c.getContext('2d'); } catch (e) { console && console.warn && console.warn('[hole] getContext упал:', e); }
+    if (!ctx) return;   // фолбэк-градиент в CSS всё равно покажет дыру
+
+    var W = window.innerWidth, H = window.innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 1.6);
+    var reduced = false;
+    try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    var cx = W * .48, cy = H * .36;
+    var R = Math.max(46, Math.min(W, H) * .11);   // крупнее на узких экранах (было 34/.09)
+    var particles = [], last = performance.now(), frameCount = 0;
+    var lensPhase = 0, breath = 0, jetFade = 0, jetOn = false;
+
+    function resize() {
+      W = window.innerWidth; H = window.innerHeight;
+      try {
+        c.width = W * DPR; c.height = H * DPR;
+        c.style.width = W + 'px'; c.style.height = H + 'px';
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      } catch (e) {}
+      cx = W * .48; cy = H * .36;
+      R = Math.max(46, Math.min(W, H) * .11);
+      buildDisk();
+    }
+
+    function buildDisk() {
+      particles = [];
+      var n = reduced ? 140 : 460;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2;
+        var r = R * (1.10 + Math.random() * 3.6);
+        var speed = .42 / (r / R);
+        if (reduced) speed *= .35;
+        particles.push({ a: a, r: r, s: speed, phase: Math.random() * Math.PI * 2,
+          z: Math.random(), w: .5 + Math.random() * .9, tw: Math.random() * Math.PI * 2 });
+      }
+    }
+
+    // ОДИН кадр — можно вызывать синхронно (первый кадр) и из цикла.
+    function draw(now) {
+      if (!ctx) return;
+      var dt = Math.min(.033, (now - last) / 1000); last = now;
+      frameCount++;
+      if (reduced && frameCount % 3 !== 0) return;
+
+      breath += dt * .165;
+      var br = .78 + .22 * Math.sin(breath);
+      lensPhase += dt * .06;
+      ctx.clearRect(0, 0, W, H);
+
+      // гало за диском
+      try {
+        var halo = ctx.createRadialGradient(cx, cy, R * 1.05, cx, cy, R * 6.2);
+        halo.addColorStop(0, 'rgba(150,110,255,.10)');
+        halo.addColorStop(.34, 'rgba(90,70,220,.06)');
+        halo.addColorStop(1, 'transparent');
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(cx, cy, R * 6.2, 0, Math.PI * 2); ctx.fill();
+      } catch (e) {}
+
+      // линзирование: 2 дуги
+      try {
+        for (var d = 0; d < 2; d++) {
+          var arcR = R * (1.70 + d * 1.05);
+          var aStart = lensPhase + d * 1.7;
+          ctx.strokeStyle = 'rgba(190,225,255,' + (.22 - d * .06) + ')';
+          ctx.lineWidth = 2.4 - d * .7;
+          ctx.beginPath(); ctx.arc(cx, cy, arcR, aStart, aStart + .9); ctx.stroke();
+        }
+      } catch (e) {}
+
+      // диск кольцами
+      try {
+        var rings = 8;
+        for (var k = rings; k >= 1; k--) {
+          var kr = R * (1.10 + k * .46);
+          var wob = 1 + .075 * Math.sin(now / 780 + k * 1.3);
+          var t = Math.min(1, (kr - R) / (R * 3.6));
+          var alpha = .34 * (1 - t * .72) * br;
+          var col;
+          if (t < .30)      col = 'rgba(230,244,255,' + alpha + ')';
+          else if (t < .62) col = 'rgba(170,130,255,' + (alpha * .92) + ')';
+          else              col = 'rgba(255,135,95,' + (alpha * .72) + ')';
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (4.0 - k * .34) * (1 - t * .42) * wob;
+          ctx.beginPath(); ctx.ellipse(cx, cy, kr, kr * .34, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      } catch (e) {}
+
+      // горячие точки
+      try {
+        for (var i = 0; i < particles.length; i++) {
+          var p = particles[i];
+          p.a += p.s * dt * 60 * (p.z > .5 ? 1 : .82);
+          var flick = .35 + .65 * (Math.sin(now / 520 + p.tw) * .5 + .5);
+          var x = cx + Math.cos(p.a) * p.r;
+          var y = cy + Math.sin(p.a) * p.r * .34;
+          var t = Math.min(1, (p.r - R) / (R * 3.2));
+          var face = p.z > .5 ? 1 : .34;
+          var col;
+          if (t < .33)      col = 'rgba(245,252,255,' + (.72 * face * flick) + ')';
+          else if (t < .66) col = 'rgba(180,140,255,' + (.52 * face * flick) + ')';
+          else              col = 'rgba(255,150,105,' + (.42 * face * flick) + ')';
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(x, y, p.w * (1 - t * .42) * (.55 + flick * .45), 0, Math.PI * 2); ctx.fill();
+        }
+      } catch (e) {}
+
+      // горизонт: ядро + photon ring + искра
+      try {
+        var g = ctx.createRadialGradient(cx, cy, R * .55, cx, cy, R * 1.45);
+        g.addColorStop(0, 'rgba(4,3,12,' + (.82 * br) + ')');
+        g.addColorStop(.55, 'rgba(10,9,24,.78)');
+        g.addColorStop(1, 'rgba(14,13,30,.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy, R * 1.45, 0, Math.PI * 2); ctx.fill();
+
+        var ringPulse = .42 + .18 * Math.sin(now / 430);
+        ctx.strokeStyle = 'rgba(225,240,255,' + ringPulse + ')';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(170,205,255,' + (ringPulse * .4) + ')';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(cx, cy, R * 1.22, 0, Math.PI * 2); ctx.stroke();
+
+        var ig = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * .55);
+        ig.addColorStop(0, 'rgba(245,248,255,' + (.34 * br) + ')');
+        ig.addColorStop(.45, 'rgba(200,220,255,' + (.18 * br) + ')');
+        ig.addColorStop(1, 'rgba(200,220,255,.0)');
+        ctx.fillStyle = ig;
+        ctx.beginPath(); ctx.arc(cx, cy, R * .55, 0, Math.PI * 2); ctx.fill();
+      } catch (e) {}
+
+      // джет (плавный)
+      try {
+        if (Math.random() < dt * .6) jetOn = !jetOn;
+        jetFade += (jetOn ? dt * 2.2 : -dt * 2.6);
+        jetFade = Math.max(0, Math.min(1, jetFade));
+        if (jetFade > .02) {
+          var jh = R * (3.6 + Math.sin(now / 400) * .9);
+          var bend = .06 + Math.sin(now / 620) * .03;
+          var jAlpha = .5 * jetFade * (.8 + Math.sin(now / 300) * .2);
+          var jg = ctx.createLinearGradient(cx, cy - R, cx, cy - jh);
+          jg.addColorStop(0, 'rgba(190,220,255,' + jAlpha + ')');
+          jg.addColorStop(.5, 'rgba(140,180,255,' + (jAlpha * .55) + ')');
+          jg.addColorStop(1, 'rgba(120,170,255,.0)');
+          ctx.fillStyle = jg;
+          ctx.beginPath();
+          ctx.moveTo(cx - R * .09, cy - R);
+          ctx.bezierCurveTo(cx - R * .09 + bend * R, cy - jh * .4, cx + R * .12 + bend * R, cy - jh * .75, cx + R * .10, cy - jh);
+          ctx.lineTo(cx - R * .10, cy - jh);
+          ctx.bezierCurveTo(cx - R * .12 - bend * R, cy - jh * .75, cx + R * .09 - bend * R, cy - jh * .4, cx + R * .09, cy - R);
+          ctx.closePath(); ctx.fill();
+        }
+      } catch (e) {}
+    }
+
+    // ЦИКЛ: setTimeout вместо RAF — не умирает, когда браузер душит rAF в фоне/энергосбережении.
+    // Первый кадр — синхронно прямо сейчас (до любого таймера), чтобы дыра была видна сразу.
+    buildDisk();
+    try { draw(performance.now()); } catch (e) {}
+    function loop() {
+      try { draw(performance.now()); } catch (e) {}
+      setTimeout(loop, reduced ? 90 : 30);   // ~33fps обычный, ~11fps reduced
+    }
+    loop();
+
+    window.addEventListener('resize', function () { resize(); buildDisk(); });
+  })();
+</script>
+
+
+
+
+<script>
+  (function () {
+    var btn = document.getElementById('openDonate');
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+      <div class="modal">
+        <button class="modal-close" aria-label="Закрыть">×</button>
+        <h3>Поддержать проект</h3>
+        <p>Спасибо, что хотите помочь развитию сайта с космической темой. Выберите сумму поддержки или введите свою:</p>
+        <div class="donate-options">
+          <button class="donate-btn donate-100" data-amount="100">100 ₽</button>
+          <button class="donate-btn donate-300" data-amount="300">300 ₽</button>
+          <button class="donate-btn donate-custom" id="customAmountBtn">Своя сумма</button>
+          <input type="number" id="customAmount" placeholder="Введите сумму" min="1" style="display: none; padding: 8px; border: none; border-radius: 8px; background: rgba(255,255,255,.08); color: #fff; margin-top: 8px;">
+        </div>
+        <p id="donateNote" style="font-size: 13px; color: var(--muted); margin-top: 12px;"></p>
+        <div class="modal-actions">
+          <button class="modal-btn modal-btn-secondary" id="closeDonate">Закрыть</button>
+          <button class="modal-btn modal-btn-primary" id="payDonate">Перейти к оплате</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    var customInput = overlay.querySelector('#customAmount');
+    var customBtn = overlay.querySelector('#customAmountBtn');
+    var payBtn = overlay.querySelector('#payDonate');
+    var note = overlay.querySelector('#donateNote');
+    var selectedAmount = null;
+
+    function closeModal() {
+      overlay.style.display = 'none';
+      customInput.style.display = 'none';
+      customBtn.style.display = 'inline-block';
+      customInput.value = '';
+      note.textContent = '';
+    }
+    function openModal() {
+      overlay.style.display = 'flex';
+    }
+
+    // выбор суммы
+    overlay.querySelectorAll('.donate-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        selectedAmount = this.dataset.amount ? parseInt(this.dataset.amount) : null;
+        if (this.id === 'customAmountBtn') {
+          customInput.style.display = 'block';
+          customBtn.style.display = 'none';
+          customInput.focus();
+        } else {
+          customInput.style.display = 'none';
+          customBtn.style.display = 'inline-block';
+        }
+        updateNote();
+      });
+    });
+
+    customInput.addEventListener('input', function () {
+      var val = parseInt(this.value);
+      selectedAmount = isNaN(val) || val < 1 ? null : val;
+      updateNote();
+    });
+
+    function updateNote() {
+      if (selectedAmount) {
+        note.textContent = 'Вы выбрали: ' + selectedAmount + ' ₽. Нажмите «Перейти к оплате», чтобы открыть ссылку.';
+        payBtn.disabled = false;
+      } else {
+        note.textContent = 'Выберите сумму поддержки.';
+        payBtn.disabled = true;
+      }
+    }
+
+    btn.addEventListener('click', openModal);
+    overlay.querySelector('.modal-close').addEventListener('click', closeModal);
+    overlay.querySelector('#closeDonate').addEventListener('click', closeModal);
+
+    payBtn.addEventListener('click', function () {
+      if (!selectedAmount) return;
+      // Демо-ссылка: в реальной версии сюда подставляется ссылка на донат-сервис (Boosty, DonationAlerts и т.п.)
+      var url = 'https://example.com/donate?amount=' + selectedAmount;
+      window.open(url, '_blank');
+      closeModal();
+    });
+
+    // закрытие по клику вне модалки
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) closeModal();
+    });
+    // закрытие по Esc
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && overlay.style.display === 'flex') closeModal();
+    });
+  })();
+</script>
+
+  <!-- Донат: фиксированное окно по центру -->
+  <div id="donate-modal" class="donate-modal-overlay" style="display: none;">
+    <div class="donate-modal">
+      <button class="donate-modal-close" aria-label="Закрыть">×</button>
+      <h2>Донат</h2>
+      <p>Поддержите проект, если вам нравится космическая тема и анимация чёрной дыры. Любая сумма помогает развивать сайт и добавлять новые эффекты.</p>
+      <div class="donate-options">
+        <button class="donate-btn donate-100" data-amount="100">100 ₽</button>
+        <button class="donate-btn donate-300" data-amount="300">300 ₽</button>
+        <button class="donate-btn donate-custom" id="customAmountBtn">Своя сумма</button>
+        <input type="number" id="customAmount" placeholder="Введите сумму" min="1" style="display: none; padding: 8px; border: none; border-radius: 8px; background: rgba(255,255,255,.08); color: #fff; margin-top: 8px; width: 100%; box-sizing: border-box;">
+      </div>
+      <p id="donateNote" style="font-size: 13px; color: var(--muted); margin-top: 12px;"></p>
+      <div class="donate-modal-actions">
+        <button class="donate-modal-btn donate-modal-btn-secondary" id="closeDonate">Закрыть</button>
+        <button class="donate-modal-btn donate-modal-btn-primary" id="payDonate" disabled>Перейти к оплате</button>
+      </div>
+    </div>
+  </div>
+
+
+<script>
+  (function () {
+    var menuBtn = document.getElementById('menu-donate');
+    var overlay = document.getElementById('donate-modal');
+    var customInput = overlay.querySelector('#customAmount');
+    var customBtn = overlay.querySelector('#customAmountBtn');
+    var payBtn = overlay.querySelector('#payDonate');
+    var note = overlay.querySelector('#donateNote');
+    var selectedAmount = null;
+
+    function closeModal() {
+      overlay.style.display = 'none';
+      customInput.style.display = 'none';
+      customBtn.style.display = 'inline-block';
+      customInput.value = '';
+      note.textContent = '';
+    }
+    function openModal() {
+      overlay.style.display = 'flex';
+    }
+
+    // выбор суммы
+    overlay.querySelectorAll('.donate-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        selectedAmount = this.dataset.amount ? parseInt(this.dataset.amount) : null;
+        if (this.id === 'customAmountBtn') {
+          customInput.style.display = 'block';
+          customBtn.style.display = 'none';
+          customInput.focus();
+        } else {
+          customInput.style.display = 'none';
+          customBtn.style.display = 'inline-block';
+        }
+        updateNote();
+      });
+    });
+
+    customInput.addEventListener('input', function () {
+      var val = parseInt(this.value);
+      selectedAmount = isNaN(val) || val < 1 ? null : val;
+      updateNote();
+    });
+
+    function updateNote() {
+      if (selectedAmount) {
+        note.textContent = 'Вы выбрали: ' + selectedAmount + ' ₽. Нажмите «Перейти к оплате», чтобы открыть ссылку.';
+        payBtn.disabled = false;
+      } else {
+        note.textContent = 'Выберите сумму поддержки.';
+        payBtn.disabled = true;
+      }
+    }
+
+    document.querySelector('.menu .menu-donate').addEventListener('click', openModal);
+    overlay.querySelector('.donate-modal-close').addEventListener('click', closeModal);
+    overlay.querySelector('#closeDonate').addEventListener('click', closeModal);
+
+    payBtn.addEventListener('click', function () {
+      if (!selectedAmount) return;
+      var url = 'https://example.com/donate?amount=' + selectedAmount;
+      window.open(url, '_blank');
+      closeModal();
+    });
+
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) closeModal();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && overlay.style.display === 'flex') closeModal();
+    });
+  })();
+</script>
+
+</body>
+</html>
